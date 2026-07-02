@@ -1,8 +1,10 @@
 """Generate 11 synthetic customer-revenue Excel fixtures, each with ONE layout quirk."""
 import datetime as dt
+from pathlib import Path
+
 from openpyxl import Workbook
 
-OUT = "/Users/lyndsay/.claude/skills/ARR-to-bookings/fixtures/quirks"
+OUT = Path(__file__).resolve().parent
 
 # ---------------------------------------------------------------------------
 # Shared synthetic data: 10 customers x 36 monthly periods (Jan-2021 .. Dec-2023)
@@ -69,7 +71,7 @@ def q01():
         ws.cell(2 + i, 1, c)
         for j, v in enumerate(M[c]):
             ws.cell(2 + i, 2 + j, v)
-    wb.save(f"{OUT}/q01_text_dates_mon_yy.xlsx")
+    wb.save(OUT / "q01_text_dates_mon_yy.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -84,7 +86,7 @@ def q02():
         ws.cell(2 + i, 1, c)
         for j, v in enumerate(M[c]):
             ws.cell(2 + i, 2 + j, v)
-    wb.save(f"{OUT}/q02_text_dates_iso.xlsx")
+    wb.save(OUT / "q02_text_dates_iso.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +107,7 @@ def q03():
         ws.cell(2 + i, 1, c)
         for j, v in enumerate(M[c]):
             ws.cell(2 + i, 2 + j, v)
-    wb.save(f"{OUT}/q03_formula_dates_eomonth.xlsx")
+    wb.save(OUT / "q03_formula_dates_eomonth.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -121,7 +123,7 @@ def q04():
         ws.cell(2 + i, 1, cust)
         for j, idx in enumerate(rev_idx):
             ws.cell(2 + i, 2 + j, M[cust][idx])
-    wb.save(f"{OUT}/q04_reversed_dates.xlsx")
+    wb.save(OUT / "q04_reversed_dates.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -138,7 +140,7 @@ def q05():
         ws.cell(2 + i, 1, cust)
         for j, idx in enumerate(keep):
             ws.cell(2 + i, 2 + j, M[cust][idx])
-    wb.save(f"{OUT}/q05_gaps_missing_months.xlsx")
+    wb.save(OUT / "q05_gaps_missing_months.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +158,7 @@ def q06():
         ws.cell(2 + i, 3, cust)
         for j, v in enumerate(M[cust]):
             ws.cell(2 + i, 4 + j, v)
-    wb.save(f"{OUT}/q06_customer_not_col_a.xlsx")
+    wb.save(OUT / "q06_customer_not_col_a.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +177,7 @@ def q07():
         ws.cell(6 + i, 1, cust)
         for j, v in enumerate(M[cust]):
             ws.cell(6 + i, 2 + j, v)
-    wb.save(f"{OUT}/q07_data_below_title_rows.xlsx")
+    wb.save(OUT / "q07_data_below_title_rows.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -201,7 +203,7 @@ def q08():
         for j, v in enumerate(addon_vals):
             ws.cell(r, 3 + j, v)
         r += 1
-    wb.save(f"{OUT}/q08_multi_row_per_customer.xlsx")
+    wb.save(OUT / "q08_multi_row_per_customer.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -233,7 +235,7 @@ def q09():
         ws.cell(2 + i, 1, cust)
         for j, v in enumerate(M[cust]):
             ws.cell(2 + i, 2 + j, messify(v, i, j))
-    wb.save(f"{OUT}/q09_text_numbers_and_parens.xlsx")
+    wb.save(OUT / "q09_text_numbers_and_parens.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +251,7 @@ def q10():
             ws.cell(r, 1, cust)
             ws.cell(r, 3, M[cust][j])
             r += 1
-    wb.save(f"{OUT}/q10_long_tidy.xlsx")
+    wb.save(OUT / "q10_long_tidy.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -267,7 +269,7 @@ def q11():
         for j, idx in enumerate(q_idx):
             # quarterly recurring value = the MRR in that quarter-end month
             ws.cell(2 + i, 2 + j, M[cust][idx])
-    wb.save(f"{OUT}/q11_quarterly_native.xlsx")
+    wb.save(OUT / "q11_quarterly_native.xlsx")
 
 
 for fn in (q01, q02, q03, q04, q05, q06, q07, q08, q09, q10, q11):
