@@ -79,6 +79,8 @@ The agent checks for relevant skills before any task.
 
 **V1 output model:** each analytics skill produces its own standalone deliverable. `using-investor-toolkit` is a router/controller that inventories a file dump, runs the relevant specialist skills, and records what was processed, skipped, or blocked. It does not merge specialist workbooks into one consolidated workbook in v1.
 
+Output naming conventions live in [`SCHEMA_CONVENTIONS.md`](SCHEMA_CONVENTIONS.md). New skills should follow that checklist before signoff; existing skills should align user-facing metadata names without adding shared runtime packages.
+
 ## Principles
 
 **Delegation & verification** — Skills dispatch subagents to do the heavy lifting and verify the work before returning it.
