@@ -6,15 +6,17 @@ Investor Toolkit v1 uses standalone specialist skills. This file keeps their out
 
 Prefer naming discipline over shared code. Do not create a shared Python package, pack contracts, or a consolidated workbook writer just to align field names.
 
-## Standard Artifact Names
+## Bookkeeping Output (off by default)
 
-Controller/orchestrator runs should use these artifact names:
+The controller reports routing, QA, and follow-ups inline in its reply to the user. It does NOT write standalone bookkeeping files by default — those were clutter no one read.
+
+Only when the user explicitly asks for a saved audit trail, use these filenames:
 
 - `ROUTING_MANIFEST.md`
 - `QA_RECEIPT.md`
 - `FOLLOW_UP_REQUESTS.md`
 
-Specialist skills may keep their existing standalone workbook names and tabs.
+Specialist skills keep their existing standalone workbook names and tabs.
 
 ## Per-Input Routing Status
 
@@ -85,9 +87,9 @@ If the skill writes human-readable markdown only, use the same fields as table c
 |---------|--------|-------------|--------|
 | Provide stage-to-probability mapping for weighted pipeline. | Open opportunities do not include probability. | pipeline_export.csv | weighted_pipeline |
 
-## QA Receipt Minimum
+## QA Summary Minimum
 
-Every `QA_RECEIPT.md` should state:
+The controller's QA summary (reported in chat by default; saved as `QA_RECEIPT.md` only on request) should state:
 
 - invoked skill name;
 - source files reviewed;
