@@ -11,6 +11,9 @@ If a specialist applies, invoke it as-is and follow its workflow exactly. Preser
 
 V1 does not produce one consolidated workbook. Do not stitch sheets together, rewrite formulas across workbooks, create a shared front sheet, or flatten specialist outputs into summary tabs. Return a folder of standalone specialist artifacts plus manifest/QA notes.
 
+## Schema Convention
+Follow `SCHEMA_CONVENTIONS.md` for user-facing metadata names. Use `source_file` / `source_files`, `blocked_metrics`, `follow_up_requests`, and terminal input statuses of `processed`, `included_as_source`, `skipped`, or `blocked`.
+
 ## Routing
 Route by observed data shape.
 - P&L / income statement: `standardize-pnl`
