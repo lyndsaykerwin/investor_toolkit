@@ -8,21 +8,16 @@ CODEX_SKILLS="${CODEX_SKILLS_DIR:-$HOME/.agents/skills}"
 ARCHIVE_BASE="$REPO_ROOT/.local/archived-discovery-entries"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
-SKILLS=(
-  arr-to-bookings
-  customer-concentration-analysis
-  enrich-companies
-  excel-to-jsonl
-  finance-formatting
-  market-landscape
-  market-map-template-reader
-  pipeline-analysis
-  render-market-map
-  retention-analysis
-  sourcing-setup
-  standardize-pnl
-  theme-first-pass
-)
+discover_skills() {
+  local skill_path
+  for skill_path in "$SKILLS_DIR"/*/; do
+    local skill
+    skill="$(basename "$skill_path")"
+    if [[ -f "$skill_path/SKILL.md" ]]; then
+      echo "$skill"
+    fi
+  done
+}
 
 ensure_dir() {
   mkdir -p "$1"
@@ -62,6 +57,11 @@ remove_legacy_aliases() {
     echo "Removed legacy duplicate alias: $alias"
   fi
 }
+
+SKILLS=()
+while IFS= read -r skill; do
+  SKILLS+=("$skill")
+done < <(discover_skills)
 
 for root in "$CLAUDE_SKILLS" "$CODEX_SKILLS"; do
   ensure_dir "$root"

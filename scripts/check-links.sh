@@ -20,6 +20,7 @@ SKILLS=(
   sourcing-setup
   standardize-pnl
   theme-first-pass
+  using-investor-toolkit
 )
 
 realpath_py() {
