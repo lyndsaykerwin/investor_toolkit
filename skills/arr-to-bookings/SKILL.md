@@ -49,3 +49,6 @@ Every number traces back to Raw Data through auditable formulas (`=Raw Data!cell
 Definitions, normalization details, and known gaps: **`reference/method.md`**.
 Non-goals: forecasting, LTV/CAC, cohort curves, consumer/transactional churn (use
 `retention-analysis` for the corkscrew itself). Requires `openpyxl`; LibreOffice for recalc.
+
+## Output Naming Convention
+Follow `SCHEMA_CONVENTIONS.md` for user-facing metadata names. When reporting sources, use `source_file` for one file and `source_files` for a list. When metrics cannot be produced, report them as `blocked_metrics`. When user action is needed, report it as `follow_up_requests`. Preserve this skill's standalone workbook/output files; do not create a consolidated workbook.

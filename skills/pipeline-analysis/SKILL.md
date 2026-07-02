@@ -22,7 +22,7 @@ field is missing: it runs every analysis the available data supports and lists
 the rest under "What this data can't tell you." Conversely, when a file contains
 **every** supported field, it runs **every** analysis (stage×product/type/owner
 cross-tabs, weighted pipeline, coverage, aging, concentration, bookings-by-period,
-and full conversion context) with zero blocked items. The only stop is a file
+and full conversion context) with zero `blocked_metrics`. The only stop is a file
 with no usable deal data at all — and even then it returns a clean data request,
 not a crash.
 
@@ -36,7 +36,7 @@ not a crash.
    It builds an **Analysis tab first**, then preserves the original source
    sheet(s) byte-for-byte. Multi-sheet workbooks are combined.
 3. **Report from the Analysis tab:** headline pipeline metrics, the stage cross-
-   tabs, blocked metrics, and the follow-up data request.
+   tabs, `blocked_metrics`, and the `follow_up_requests` data request.
 
 ## What it computes
 - **Pipeline:** total open $, weighted/expected $ (needs probability), coverage
@@ -46,7 +46,7 @@ not a crash.
 - **Conversion context (only if historical closed deals are included):** win rate
   (shown two ways), competitive win rate, sales-cycle length, % new-vs-upsell.
 
-Each is emitted only when its inputs exist; otherwise it's listed as blocked.
+Each is emitted only when its inputs exist; otherwise it's listed under `blocked_metrics`.
 
 ## Robustness (handled automatically)
 - Header row need not be row 1 (auto-detected under title/filter blocks).
@@ -65,3 +65,6 @@ Each is emitted only when its inputs exist; otherwise it's listed as blocked.
   OUT of scope — different data; route to a separate win-loss-reasons study.
 - Output is **Excel only**. Never put real client data in this skill folder —
   write deliverables to the caller's working directory.
+
+## Output Naming Convention
+Follow `SCHEMA_CONVENTIONS.md` for user-facing metadata names. When reporting sources, use `source_file` for one file and `source_files` for a list. When metrics cannot be produced, report them as `blocked_metrics`. When user action is needed, report it as `follow_up_requests`. Preserve this skill's standalone workbook/output files; do not create a consolidated workbook.

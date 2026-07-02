@@ -31,3 +31,6 @@ Then VERIFY (formulas must compute): recalc and confirm every check = 0 — see 
 4. Follow-ups live on their own tab (classification / functional-split / comparability), never methodology prose.
 
 Never edit raw source files. This is a public skill — keep all real data (inputs, JSON, outputs) out of the skill folder; fixtures here are synthetic only.
+
+## Output Naming Convention
+Follow `SCHEMA_CONVENTIONS.md` for user-facing metadata names. When reporting sources, use `source_file` for one file and `source_files` for a list. When metrics cannot be produced, report them as `blocked_metrics`. When user action is needed, report it as `follow_up_requests`. Preserve this skill's standalone workbook/output files; do not create a consolidated workbook.

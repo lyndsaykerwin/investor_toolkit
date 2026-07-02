@@ -57,3 +57,6 @@ The ranked rows, subtotal, remaining, and total are all formulas pointing at the
 - [ ] Tie-out cell = 0; Top-10 % + Remaining % = 100%; no formula errors
 - [ ] No merged cells on the analysis sheet; `banker-formatting-qa` passes
 - [ ] Filename versioned; prior version moved to `Archive/`
+
+## Output Naming Convention
+Follow `SCHEMA_CONVENTIONS.md` for user-facing metadata names. When reporting sources, use `source_file` for one file and `source_files` for a list. When metrics cannot be produced, report them as `blocked_metrics`. When user action is needed, report it as `follow_up_requests`. Preserve this skill's standalone workbook/output files; do not create a consolidated workbook.

@@ -229,3 +229,6 @@ Each script has a built-in self-test: `python3 scripts/<name>.py --self-test` (s
 - [ ] Color palette: blues + grey + white; blue = hardcode, green = cross-sheet, black = formula
 
 **File naming:** `<Company>_Retention_<YYYY-MM>_to_<YYYY-MM>.xlsx`
+
+## Output Naming Convention
+Follow `SCHEMA_CONVENTIONS.md` for user-facing metadata names. When reporting sources, use `source_file` for one file and `source_files` for a list. When metrics cannot be produced, report them as `blocked_metrics`. When user action is needed, report it as `follow_up_requests`. Preserve this skill's standalone workbook/output files; do not create a consolidated workbook.
