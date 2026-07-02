@@ -27,9 +27,28 @@ if rg -n "$lyndsay_path_pattern" README.md skills scripts .codex-plugin .claude-
   exit 1
 fi
 
+if [[ ! -f SCHEMA_CONVENTIONS.md ]]; then
+  echo "FAIL schema convention doc missing: SCHEMA_CONVENTIONS.md"
+  exit 1
+fi
+for required in \
+  "source_file" \
+  "source_files" \
+  "blocked_metrics" \
+  "follow_up_requests" \
+  "included_as_source"
+do
+  if ! rg -n "$required" SCHEMA_CONVENTIONS.md >/dev/null; then
+    echo "FAIL schema convention missing required term: $required"
+    exit 1
+  fi
+done
+
 if [[ "$missing" -ne 0 ]]; then
   echo "FAIL one or more skills are missing SKILL.md content."
   exit 1
 fi
+
+scripts/smoke-phase0-imports.sh
 
 echo "Public install smoke passed."
