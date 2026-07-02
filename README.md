@@ -9,18 +9,26 @@ Tools for investors: market mapping, target identification, building retention a
 **Local Claude Code + Codex:** keep this repo as the canonical local working copy, then expose its skills through symlinks:
 
 ```bash
-git clone https://github.com/lyndsaykerwin/investor-toolkit.git /Users/lyndsay/Documents/Agent_Skills/investor-toolkit
-cd /Users/lyndsay/Documents/Agent_Skills/investor-toolkit
+git clone https://github.com/lyndsaykerwin/investor-toolkit.git
+cd investor-toolkit
 scripts/link-skills.sh
 scripts/check-links.sh
 ```
 
+You can clone the repo anywhere. The scripts resolve paths relative to the repo root. If your Claude or Codex skill directories are not the defaults, set `CLAUDE_SKILLS_DIR` or `CODEX_SKILLS_DIR` before running `scripts/link-skills.sh`.
+
 The scripts link each investor skill into Claude's `~/.claude/skills` and Codex's `~/.agents/skills`, while the real files stay in this repo under `skills/`.
+
+Optional public-repo smoke check:
+
+```bash
+scripts/smoke-public-install.sh
+```
 
 **Codex plugin compatibility:** this repo also ships `.codex-plugin/plugin.json` and `.agents/plugins/marketplace.json`. To install the plugin view in Codex, run:
 
 ```bash
-cd /Users/lyndsay/Documents/Agent_Skills/investor-toolkit
+cd investor-toolkit
 scripts/sync-codex-plugin.sh
 ```
 
@@ -68,6 +76,8 @@ The agent checks for relevant skills before any task.
 - **arr-to-bookings** — Quarterly new-logo vs. upsell ACV bookings from customer-level MRR/ARR (estimate; not for usage-based models)
 - **pipeline-analysis** — Open-pipeline analysis (coverage, weighted pipeline, stage × product/type/owner, aging, concentration) from a deal-level export; adds conversion context when closed history is included
 - **customer-concentration-analysis** — Top-10 customer concentration (each customer's % of total, top-10 vs. remaining, ties out to the total) from customer-level revenue; values shown verbatim (never annualized), labeled ARR/MRR only when certain
+
+**V1 output model:** each analytics skill produces its own standalone deliverable. `using-investor-toolkit` is a router/controller that inventories a file dump, runs the relevant specialist skills, and records what was processed, skipped, or blocked. It does not merge specialist workbooks into one consolidated workbook in v1.
 
 ## Principles
 
