@@ -1,6 +1,6 @@
 ---
 name: using-investor-toolkit
-description: Use when routing investor file dumps to the right standalone Investor Toolkit skills, tracking what happened to each file.
+description: Use when the user asks to run Investor Toolkit across a file dump, sample pack, company folder, or multiple finance/customer files; routes each file to the right standalone Investor Toolkit skill and tracks what happened.
 ---
 
 ## Role

@@ -8,7 +8,20 @@
     {
       "name": "investor-toolkit",
       "source": "./",
-      "description": "Investment/acquisition sourcing skills — idea to finished market map (brief + banker-grade Excel), plus retention & bookings analytics and Excel formatting. Firm-agnostic; configured to your thesis on first run."
+      "displayName": "Investor Toolkit",
+      "description": "Investment/acquisition sourcing skills: market mapping, target identification, using-investor-toolkit routing, retention and bookings analytics, pipeline analysis, P&L standardization, and finance-grade workbook formatting.",
+      "skills": "./skills/",
+      "category": "Finance",
+      "tags": [
+        "investor",
+        "private-equity",
+        "market-map",
+        "retention",
+        "bookings",
+        "pipeline",
+        "pnl",
+        "excel"
+      ]
     }
   ]
 }
