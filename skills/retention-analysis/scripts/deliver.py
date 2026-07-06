@@ -2,10 +2,9 @@
 """
 deliver.py — retention-analysis Phase 5 (deliverable).
 
-Reads compute.py JSON + the long-format CSV and writes a three-sheet
-formula-driven Excel workbook.
+Reads compute.py JSON + the long-format CSV and writes a formula-driven Excel workbook.
 
-Three sheet-layout modes:
+Three source-layout modes:
 
 * aggregating  — source has many rows per customer (one per product line / type).
                  Helper sheet = "Raw Data with Analysis" with SUMIFS aggregating by
@@ -16,7 +15,7 @@ Three sheet-layout modes:
                  "Raw Data with Analysis" with live 1:1 refs back to Raw Data.
 * twotab       — no source workbook; Raw Data tab is built from the CSV.
 
-Sheet 3 ("Raw Data") is ALWAYS a verbatim copy of the source workbook in
+The "Raw Data" sheet is ALWAYS a verbatim copy of the source workbook in
 aggregating/passthrough modes — zero edits, zero reformatting, no color
 changes. The skill's reconciliation guarantee depends on this.
 
@@ -59,6 +58,13 @@ from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter, column_index_from_string
 
+from customer_revenue_long import validate_csv as validate_customer_revenue_csv
+
+try:
+    from customer_revenue_long import to_matrix as customer_revenue_to_matrix
+except ImportError:
+    customer_revenue_to_matrix = None
+
 
 # ---------------------------------------------------------------------------
 # Layout constants (Corkscrew)
@@ -97,12 +103,17 @@ ROW_PC_BANNER = 27
 ROW_AVG_ARR = 28
 ROW_AVG_NEW = 29
 
+# Major customer-level drivers
+ROW_MAJOR_BANNER = 31
+ROW_MAJOR_HEADER = 32
+ROW_MAJOR_FIRST = 33
+
 # Decomposed reconciliation (only when multi-type scope)
-ROW_RECON_BANNER = 31
-ROW_REC_RECURRING = 32
-ROW_REC_REOCCURRING = 33
-ROW_REC_SUM = 35
-ROW_REC_VARIANCE = 36
+ROW_RECON_BANNER = 48
+ROW_REC_RECURRING = 49
+ROW_REC_REOCCURRING = 50
+ROW_REC_SUM = 52
+ROW_REC_VARIANCE = 53
 
 COL_LABEL = 1
 FIRST_DATA_COL = 2  # column B = first date column
@@ -189,7 +200,19 @@ def center_continuous_across(ws, row: int, first_col: int, last_col: int,
         cell.value = text if c == first_col else None
         cell.font = font_obj
         cell.fill = fill_obj
-        cell.alignment = Alignment(horizontal="centerContinuous", vertical="center")
+        cell.alignment = Alignment(horizontal="left", vertical="center")
+
+
+def assert_no_generated_merges(wb) -> None:
+    offenders = []
+    for ws in wb.worksheets:
+        if ws.title == "Raw Data" or ws.title.endswith(" Raw Data"):
+            continue
+        ranges = list(ws.merged_cells.ranges)
+        if ranges:
+            offenders.append(f"{ws.title}: {', '.join(str(r) for r in ranges)}")
+    if offenders:
+        raise ValueError("Generated sheets must not contain merged ranges: " + "; ".join(offenders))
 
 
 # ---------------------------------------------------------------------------
@@ -202,38 +225,36 @@ def load_compute_json(path: str) -> dict:
         return json.load(fh)
 
 
+def _customer_sort_key(customer_id: str):
+    import re
+    match = re.search(r"(\d+)\s*$", customer_id)
+    if match:
+        return (0, int(match.group(1)), customer_id)
+    try:
+        return (0, int(customer_id), customer_id)
+    except ValueError:
+        return (1, 0, customer_id)
+
+
+def _canonical_data_to_matrix(data) -> Tuple[List[str], List[str], Dict[Tuple[str, str], float]]:
+    customers = sorted({row.customer_id for row in data.rows}, key=_customer_sort_key)
+    periods = sorted({row.period for row in data.rows})
+    cell = {(row.customer_id, row.period): row.amount for row in data.rows}
+    return customers, periods, cell
+
+
+def load_customer_revenue_csv(path: str) -> Tuple[List[str], List[str], Dict[Tuple[str, str], float], float]:
+    data = validate_customer_revenue_csv(path)
+    if customer_revenue_to_matrix is not None:
+        customers, periods, cell = customer_revenue_to_matrix(data)
+    else:
+        customers, periods, cell = _canonical_data_to_matrix(data)
+    return customers, periods, cell, data.arr_factor
+
+
 def load_long_csv(path: str) -> Tuple[List[str], List[str], Dict[Tuple[str, str], float]]:
-    customers: set = set()
-    months: set = set()
-    cell: Dict[Tuple[str, str], float] = {}
-    with open(path, "r", encoding="utf-8") as fh:
-        reader = csv.DictReader(fh)
-        for row in reader:
-            cust = str(row["customer_id"]).strip()
-            month_raw = str(row["month"]).strip()
-            month = month_raw[:7] if len(month_raw) >= 7 else month_raw
-            try:
-                mrr = float(row["mrr"])
-            except (TypeError, ValueError):
-                mrr = 0.0
-            customers.add(cust)
-            months.add(month)
-            cell[(cust, month)] = mrr
-
-    def cust_key(c: str):
-        # Parse trailing integer if present (e.g. "Customer 178" -> 178)
-        import re
-        m = re.search(r"(\d+)\s*$", c)
-        if m:
-            return (0, int(m.group(1)), c)
-        try:
-            return (0, int(c), c)
-        except ValueError:
-            return (1, 0, c)
-
-    customer_list = sorted(customers, key=cust_key)
-    month_list = sorted(months)
-    return customer_list, month_list, cell
+    customers, periods, cell, _arr_factor = load_customer_revenue_csv(path)
+    return customers, periods, cell
 
 
 def parse_month_cutoff(s: str) -> str:
@@ -369,6 +390,199 @@ def write_raw_from_csv(ws, customers: List[str], months: List[str],
     for j in range(len(months)):
         ws.column_dimensions[get_column_letter(2 + j)].width = 12
     ws.freeze_panes = ws.cell(row=2, column=2)
+
+
+def _major_driver_rows(customers: List[str], months: List[str],
+                       cell: Dict[Tuple[str, str], float],
+                       arr_factor: float, lookback: int,
+                       threshold: float = 0.05,
+                       segment: str | None = None) -> List[dict]:
+    rows: List[dict] = []
+    if lookback < 1 or lookback >= len(months):
+        return rows
+    for i in range(lookback, len(months)):
+        current_month = months[i]
+        prior_month = months[i - lookback]
+        base = sum(
+            max(float(cell.get((c, prior_month), 0.0)), 0.0) * arr_factor
+            for c in customers
+        )
+        if base <= 0:
+            continue
+        for c in customers:
+            prior = float(cell.get((c, prior_month), 0.0)) * arr_factor
+            current = float(cell.get((c, current_month), 0.0)) * arr_factor
+            bucket = None
+            change = 0.0
+            if prior > 0 and current > prior:
+                bucket, change = "Upsell", current - prior
+            elif prior > 0 and 0 < current < prior:
+                bucket, change = "Downsell", current - prior
+            elif prior > 0 and current <= 0:
+                bucket, change = "Churn", -prior
+            if bucket and abs(change) / base >= threshold:
+                rows.append({
+                    "segment": segment or "",
+                    "period": current_month,
+                    "customer": c,
+                    "driver": bucket,
+                    "prior_arr": prior,
+                    "current_arr": current,
+                    "change_arr": change,
+                    "pct_base": abs(change) / base,
+                })
+    return rows
+
+
+def _excel_number(value: float) -> str:
+    text = f"{float(value):.10f}".rstrip("0").rstrip(".")
+    return text if text and text != "-0" else "0"
+
+
+def _major_driver_beginning_arr_ref(period: str, months: List[str], lookback: int) -> str | None:
+    if period not in months:
+        return None
+    period_idx = months.index(period)
+    offset = period_idx - lookback if period_idx >= lookback else period_idx
+    if offset < 0:
+        return None
+    return f"{get_column_letter(FIRST_DATA_COL + offset)}${ROW_BEGIN}"
+
+
+def _dedupe_major_driver_rows(rows: List[dict]) -> List[dict]:
+    deduped: List[dict] = []
+    seen = set()
+    for row in rows:
+        key = (
+            row.get("segment", ""),
+            row["customer"],
+            row["driver"],
+            round(float(row["change_arr"]), 2),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(row)
+    return deduped
+
+
+def _major_driver_formula_context(ref_sheet: str, first_row: int, last_row: int,
+                                  first_date_col_idx: int,
+                                  customer_col_idx: int = 1) -> dict:
+    return {
+        "ref_sheet": ref_sheet,
+        "first_row": first_row,
+        "last_row": last_row,
+        "first_date_col_idx": first_date_col_idx,
+        "customer_col_idx": customer_col_idx,
+    }
+
+
+def _major_driver_source_formula(context: dict, months: List[str], period: str,
+                                 customer_cell: str) -> str:
+    month_idx = months.index(period)
+    value_col = get_column_letter(context["first_date_col_idx"] + month_idx)
+    customer_col = get_column_letter(context.get("customer_col_idx", 1))
+    sheet = context["ref_sheet"]
+    first_row = context["first_row"]
+    last_row = context["last_row"]
+    value_range = f"'{sheet}'!{value_col}${first_row}:{value_col}${last_row}"
+    customer_range = f"'{sheet}'!${customer_col}${first_row}:${customer_col}${last_row}"
+    return f"=SUMIFS({value_range},{customer_range},{customer_cell})*$B$3"
+
+
+def write_major_drivers_sheet(ws, customers: List[str], months: List[str],
+                              cell: Dict[Tuple[str, str], float],
+                              arr_factor: float, lookback: int,
+                              segment: str | None = None,
+                              rows: List[dict] | None = None,
+                              start_row: int = ROW_MAJOR_BANNER,
+                              formula_context: dict | None = None) -> None:
+    include_segment = segment is not None or rows is not None
+    headers = (
+        ["Segment", "Period", "Customer", "Driver", "ARR Change",
+         "% of Beginning ARR", "Prior ARR", "Current ARR"]
+        if include_segment else
+        ["Period", "Customer", "Driver", "ARR Change", "% of Beginning ARR",
+         "Prior ARR", "Current ARR"]
+    )
+    source_rows = rows if rows is not None else _major_driver_rows(
+        customers, months, cell, arr_factor, lookback, segment=segment)
+    source_rows = sorted(
+        source_rows,
+        key=lambda r: (r["period"], r.get("segment", ""), -abs(r["change_arr"]), r["customer"]),
+    )
+    source_rows = _dedupe_major_driver_rows(source_rows)
+
+    center_continuous_across(
+        ws, start_row, 1, len(headers),
+        "MAJOR DRIVERS (>= 5% OF BEGINNING ARR)",
+        font_banner(), fill(BANNER_FILL),
+    )
+    header_row = start_row + 1
+    first_data_row = start_row + 2
+
+    for col, header in enumerate(headers, start=1):
+        c = ws.cell(row=header_row, column=col, value=header)
+        c.font = font_subheader()
+        c.fill = fill(SUBHEADER_FILL)
+        c.alignment = Alignment(horizontal="left")
+
+    for idx, row in enumerate(source_rows, start=first_data_row):
+        col_by_header = {header: col for col, header in enumerate(headers, start=1)}
+        if include_segment:
+            ws.cell(row=idx, column=col_by_header["Segment"], value=row.get("segment", ""))
+        ws.cell(row=idx, column=col_by_header["Period"], value=row["period"])
+        ws.cell(row=idx, column=col_by_header["Customer"], value=row["customer"])
+        ws.cell(row=idx, column=col_by_header["Driver"], value=row["driver"])
+
+        prior_col = col_by_header["Prior ARR"]
+        current_col = col_by_header["Current ARR"]
+        change_col = col_by_header["ARR Change"]
+        pct_col = col_by_header["% of Beginning ARR"]
+        customer_col = col_by_header["Customer"]
+        customer_ref = f"${get_column_letter(customer_col)}{idx}"
+        prior_ref = f"{get_column_letter(prior_col)}{idx}"
+        current_ref = f"{get_column_letter(current_col)}{idx}"
+        change_ref = f"{get_column_letter(change_col)}{idx}"
+        beginning_arr_ref = _major_driver_beginning_arr_ref(row["period"], months, lookback)
+
+        if formula_context and row["period"] in months:
+            prior_period = months[months.index(row["period"]) - lookback]
+            prior_value = _major_driver_source_formula(
+                formula_context, months, prior_period, customer_ref)
+            current_value = _major_driver_source_formula(
+                formula_context, months, row["period"], customer_ref)
+        else:
+            prior_value = f"={_excel_number(row['prior_arr'])}"
+            current_value = f"={_excel_number(row['current_arr'])}"
+
+        ws.cell(row=idx, column=prior_col, value=prior_value)
+        ws.cell(row=idx, column=current_col, value=current_value)
+        ws.cell(row=idx, column=change_col, value=f"={current_ref}-{prior_ref}")
+        if beginning_arr_ref:
+            pct_value = f"=IFERROR(ABS({change_ref})/{beginning_arr_ref},0)"
+        else:
+            pct_value = "=0"
+        ws.cell(row=idx, column=pct_col, value=pct_value)
+
+        for col, header in enumerate(headers, start=1):
+            c = ws.cell(row=idx, column=col)
+            c.font = font_formula()
+            if header in ("Prior ARR", "Current ARR", "ARR Change"):
+                c.number_format = FMT_DOLLAR
+            elif header == "% of Beginning ARR":
+                c.number_format = FMT_PCT
+            if header in ("Customer", "ARR Change", "% of Beginning ARR"):
+                c.font = font_formula(bold=True)
+
+    if not source_rows:
+        c = ws.cell(row=first_data_row, column=1, value="No customer movement >= 5% of base")
+        c.font = Font(name="Calibri", size=10, italic=True, color=COLOR_BLACK)
+
+    widths = [14, 14, 28, 12, 14, 12, 14, 14] if include_segment else [14, 28, 12, 14, 12, 14, 14]
+    for idx, width in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(idx)].width = width
 
 
 # ---------------------------------------------------------------------------
@@ -717,7 +931,7 @@ def write_corkscrew_sheet_aggregating(
         c = ws.cell(row=ROW_DATES, column=col, value=fmt_month_label(m))
         c.font = font_banner()
         c.fill = fill(BANNER_FILL)
-        c.alignment = Alignment(horizontal="center")
+        c.alignment = Alignment(horizontal="left")
 
     # Row 6: "(vs. prior year)" prefix
     vs_label = ws.cell(row=ROW_VS, column=COL_LABEL, value="(vs. prior year)")
@@ -736,7 +950,7 @@ def write_corkscrew_sheet_aggregating(
     #   - single in-scope type  → ROW_CHECK (row 14) = Ending − period total summed
     #     independently from the analysis/Raw Data sheet × factor.
     #   - multiple in-scope types → the variance at the bottom of the decomposed
-    #     reconciliation block (row 36) is the check, with components shown above it.
+    #     reconciliation block is the check, with components shown above it.
     # DRY: one check, never two paths to the same algebra.
     rollforward_labels = {
         ROW_BEGIN: ("Beginning ARR (prior year)", True),     # top-of-block: $
@@ -1143,7 +1357,7 @@ def get_source_months(src_ws, src_first_date_col: str,
 def deliver(
     long_csv_path: str,
     output_xlsx_path: str,
-    arr_factor: float = 12.0,
+    arr_factor: float | None = None,
     compute_json_path: str | None = None,
     company: str = "",
     source_path: str | None = None,
@@ -1159,7 +1373,8 @@ def deliver(
     actuals_through: str | None = None,
     two_sheet: bool = False,
 ) -> str:
-    customers, months, cell = load_long_csv(long_csv_path)
+    customers, months, cell, detected_arr_factor = load_customer_revenue_csv(long_csv_path)
+    arr_factor = detected_arr_factor if arr_factor is None else float(arr_factor)
 
     # Actuals cutoff (#2): drop the in-progress current month and any forecast
     # tail so projections aren't counted as retention. Applies to every mode —
@@ -1176,7 +1391,6 @@ def deliver(
     # compute.py output is OPTIONAL. The workbook is built independently from the
     # CSV as live formulas; if a compute.json is supplied we only adopt its
     # arr_factor (the agent can use the rest as an out-of-band cross-check).
-    arr_factor = float(arr_factor)
     if compute_json_path:
         compute = load_compute_json(compute_json_path)
         arr_factor = float(compute.get("config", {}).get("arr_factor", arr_factor))
@@ -1289,6 +1503,15 @@ def deliver(
             analysis_sheet_name="Raw Data with Analysis",
             lookback=lookback,
         )
+        formula_context = _major_driver_formula_context(
+            "Raw Data with Analysis",
+            ANALYSIS_FIRST_CUST_ROW,
+            ANALYSIS_FIRST_CUST_ROW + len(customers) - 1,
+            ANALYSIS_FIRST_MONTH_COL,
+        )
+        write_major_drivers_sheet(
+            ws_cork, customers, months_analysis, cell, arr_factor, lookback,
+            formula_context=formula_context)
 
     elif mode == "passthrough":
         ws_helper = wb.create_sheet("Raw Data with Analysis")
@@ -1323,10 +1546,19 @@ def deliver(
             analysis_sheet_name="Raw Data with Analysis",
             lookback=lookback,
         )
+        formula_context = _major_driver_formula_context(
+            "Raw Data with Analysis",
+            ANALYSIS_FIRST_CUST_ROW,
+            ANALYSIS_FIRST_CUST_ROW + len(customers) - 1,
+            ANALYSIS_FIRST_MONTH_COL,
+        )
+        write_major_drivers_sheet(
+            ws_cork, customers, months, cell, arr_factor, lookback,
+            formula_context=formula_context)
 
     elif mode == "twosheet":
-        # Change #2 — two sheets only: Corkscrew + Raw Data (verbatim). No
-        # helper. The Corkscrew references Raw Data directly via raw_geometry.
+        # Change #2 — no helper. The Corkscrew references Raw Data directly
+        # via raw_geometry.
         ws_raw = wb.create_sheet("Raw Data")
         copy_source_sheet_verbatim(source_path, src_ws, ws_raw, src_ws_formulas)
 
@@ -1361,11 +1593,27 @@ def deliver(
             lookback=lookback,
             raw_geometry=raw_geometry,
         )
+        formula_context = _major_driver_formula_context(
+            "Raw Data",
+            source_first_data_row,
+            src_last_row,
+            column_index_from_string(source_first_date_col),
+            column_index_from_string(source_customer_col),
+        )
+        write_major_drivers_sheet(
+            ws_cork, customers, months_ts, cell, arr_factor, lookback,
+            formula_context=formula_context)
 
     else:
         # twotab
         ws_raw = wb.create_sheet("Raw Data")
         write_raw_from_csv(ws_raw, customers, months, cell)
+        raw_geometry = {
+            "sheet": "Raw Data",
+            "first_row": 2,
+            "last_row": 1 + len(customers),
+            "first_date_col_idx": 2,
+        }
         write_corkscrew_sheet_aggregating(
             ws_cork,
             customers=customers,
@@ -1375,8 +1623,15 @@ def deliver(
             in_scope_types=["Recurring"],
             analysis_sheet_name="Raw Data",
             lookback=lookback,
+            raw_geometry=raw_geometry,
         )
+        formula_context = _major_driver_formula_context(
+            "Raw Data", 2, 1 + len(customers), 2)
+        write_major_drivers_sheet(
+            ws_cork, customers, months, cell, arr_factor, lookback,
+            formula_context=formula_context)
 
+    assert_no_generated_merges(wb)
     wb.save(output_xlsx_path)
     return output_xlsx_path
 
@@ -1432,7 +1687,7 @@ def write_blended_corkscrew(
     for j, m in enumerate(months_periods):
         c = ws.cell(row=ROW_DATES, column=FIRST_DATA_COL + j, value=fmt_month_label(m))
         c.font = font_banner(); c.fill = fill(BANNER_FILL)
-        c.alignment = Alignment(horizontal="center")
+        c.alignment = Alignment(horizontal="left")
     vs = ws.cell(row=ROW_VS, column=COL_LABEL, value="(vs. prior year)")
     vs.font = font_subheader(); vs.fill = fill(SUBHEADER_FILL)
     for j, m in enumerate(months_prior):
@@ -1537,7 +1792,7 @@ def write_blended_corkscrew(
 def deliver_segments(
     segments: List[dict],
     output_xlsx_path: str,
-    arr_factor: float = 12.0,
+    arr_factor: float | None = None,
     company: str = "",
     lookback: int = 12,
 ) -> str:
@@ -1561,14 +1816,20 @@ def deliver_segments(
     default_ws = wb.active
 
     seg_specs: List[dict] = []
+    driver_rows: List[dict] = []
     period_counts = set()
     blended_company = company
+    workbook_arr_factor = float(arr_factor) if arr_factor is not None else None
 
     for seg in segments:
         name = seg["name"]
         cork_name = f"{name} Corkscrew"
         raw_name = f"{name} Raw Data"
-        customers, months, cell = load_long_csv(seg["long_csv"])
+        customers, months, cell, detected_arr_factor = load_customer_revenue_csv(seg["long_csv"])
+        if workbook_arr_factor is None:
+            workbook_arr_factor = detected_arr_factor
+        elif arr_factor is None and workbook_arr_factor != detected_arr_factor:
+            raise ValueError("Segment CSVs use mixed units; pass --arr-factor explicitly to override.")
         actuals_through = seg.get("actuals_through")
         if actuals_through:
             cutoff = parse_month_cutoff(actuals_through)
@@ -1591,6 +1852,7 @@ def deliver_segments(
 
             first_date_col = seg.get("source_first_date_col", "B")
             first_data_row = seg.get("source_first_data_row", 2)
+            customer_col_idx = column_index_from_string(seg.get("source_customer_col", "A"))
             last_data_row = seg.get("source_last_data_row") or find_source_last_data_row(
                 src_ws, seg.get("source_customer_col", "A"), first_data_row)
             months_ts = get_source_months(
@@ -1606,7 +1868,7 @@ def deliver_segments(
             }
             write_corkscrew_sheet_aggregating(
                 ws_cork, customers=customers, months_analysis=months_ts,
-                arr_factor=arr_factor, company=name,
+                arr_factor=workbook_arr_factor, company=name,
                 in_scope_types=["Recurring"], analysis_sheet_name=raw_name,
                 lookback=lookback, raw_geometry=raw_geometry)
             months_used = months_ts
@@ -1617,17 +1879,27 @@ def deliver_segments(
             first_data_row = 2
             last_data_row = 2 + len(customers) - 1
             first_date_idx = 2  # col B
+            customer_col_idx = 1
             raw_geometry = {
                 "sheet": raw_name, "first_row": first_data_row,
                 "last_row": last_data_row, "first_date_col_idx": first_date_idx,
             }
             write_corkscrew_sheet_aggregating(
                 ws_cork, customers=customers, months_analysis=months,
-                arr_factor=arr_factor, company=name,
+                arr_factor=workbook_arr_factor, company=name,
                 in_scope_types=["Recurring"], analysis_sheet_name=raw_name,
                 lookback=lookback, raw_geometry=raw_geometry)
             months_used = months
 
+        segment_driver_rows = _major_driver_rows(
+            customers, months_used, cell, workbook_arr_factor, lookback, segment=name)
+        formula_context = _major_driver_formula_context(
+            raw_name, first_data_row, last_data_row, first_date_idx, customer_col_idx)
+        write_major_drivers_sheet(
+            ws_cork, customers, months_used, cell, workbook_arr_factor, lookback,
+            rows=segment_driver_rows, formula_context=formula_context)
+        driver_rows.extend(_major_driver_rows(
+            customers, months_used, cell, workbook_arr_factor, lookback, segment=name))
         n_periods = len(months_used) - lookback
         period_counts.add(n_periods)
         seg_specs.append({
@@ -1649,9 +1921,13 @@ def deliver_segments(
         ws_blended, seg_specs, n_periods,
         months_periods=seg_specs[0]["months_periods"],
         months_prior=seg_specs[0]["months_prior"],
-        arr_factor=arr_factor, company=blended_company)
+        arr_factor=workbook_arr_factor, company=blended_company)
+    write_major_drivers_sheet(
+        ws_blended, [], seg_specs[0]["months_periods"], {}, workbook_arr_factor, 0,
+        rows=driver_rows)
 
     wb.remove(default_ws)
+    assert_no_generated_merges(wb)
     wb.save(output_xlsx_path)
     return output_xlsx_path
 
@@ -1886,9 +2162,16 @@ def _self_test() -> int:
                 source_last_data_row=5, lookback=12, two_sheet=True)
 
         wb2 = load_workbook(out2, data_only=False)
-        check("two-sheet output has exactly [Corkscrew, Raw Data]",
-              wb2.sheetnames == ["Corkscrew", "Raw Data"], wb2.sheetnames)
+        check("two-sheet output has [Corkscrew, Raw Data]",
+              wb2.sheetnames == ["Corkscrew", "Raw Data"],
+              wb2.sheetnames)
         cork2 = wb2["Corkscrew"]
+        check("Major Drivers sits on Corkscrew below Avg ARR metrics",
+              cork2["A31"].value == "MAJOR DRIVERS (>= 5% OF BEGINNING ARR)"
+              and cork2["B32"].value == "Customer"
+              and cork2["D32"].value == "ARR Change"
+              and cork2["E32"].value == "% of Beginning ARR",
+              [cork2["A31"].value, cork2["B32"].value, cork2["D32"].value, cork2["E32"].value])
         chk_formula = cork2.cell(row=ROW_CHECK, column=FIRST_DATA_COL).value
         check("external check references 'Raw Data' directly",
               isinstance(chk_formula, str) and "'Raw Data'!" in chk_formula,
@@ -1982,7 +2265,15 @@ def _self_test() -> int:
         check("blended corkscrew present", "Blended Corkscrew" in names, names)
         check("per-segment Raw Data present",
               "Core Raw Data" in names and "PLG Raw Data" in names, names)
+        check("Major Drivers not split to its own sheet", "Major Drivers" not in names, names)
         blended = wb3["Blended Corkscrew"]
+        check("Blended Corkscrew has segment-level Major Drivers",
+              blended["A31"].value == "MAJOR DRIVERS (>= 5% OF BEGINNING ARR)"
+              and blended["A32"].value == "Segment"
+              and blended["C32"].value == "Customer"
+              and blended["E32"].value == "ARR Change"
+              and blended["F32"].value == "% of Beginning ARR",
+              [blended["A31"].value, blended["A32"].value, blended["C32"].value, blended["E32"].value, blended["F32"].value])
         beg_f = blended.cell(row=ROW_BEGIN, column=FIRST_DATA_COL).value
         check("blended Beginning sums segment corkscrews (cross-sheet refs)",
               isinstance(beg_f, str) and "Corkscrew'!" in beg_f, repr(beg_f))
@@ -2050,8 +2341,8 @@ def parse_args(argv):
     p.add_argument("long_csv", nargs="?", default=None,
                    help="Long-format CSV (omit when using >= 2 --segment specs).")
     p.add_argument("output_xlsx")
-    p.add_argument("--arr-factor", type=float, default=12.0,
-                   help="MRR->ARR multiplier (12 for MRR input, 1 for ARR input)")
+    p.add_argument("--arr-factor", type=float, default=None,
+                   help="MRR->ARR multiplier (default: derive from CSV unit)")
     p.add_argument("--compute-json", default=None,
                    help="OPTIONAL compute.py output. Not required — deliver builds "
                         "independently from the CSV. If given, its arr_factor "

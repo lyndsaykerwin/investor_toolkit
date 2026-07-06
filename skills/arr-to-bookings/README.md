@@ -8,7 +8,7 @@ Give it customer-level recurring revenue in whatever shape you have it:
 - **Long / "tidy"** — one row per customer per month (columns like `customer_id, month, mrr`), or
 - **Transaction log** — many rows per customer that get aggregated up,
 
-as an **Excel file or a CSV**, holding either MRR (monthly recurring revenue — what each customer pays per month) or ARR (annual recurring revenue — the same thing annualized). The skill returns an Excel deliverable: quarterly **new-logo vs. upsell ACV** (annual contract value), logo counts, the largest deal per period, year-over-year growth, and annual summaries. Every number is a live formula traceable back to the source data — no hardcoded values, full audit trail.
+as an **Excel file or a CSV**, holding either MRR (monthly recurring revenue — what each customer pays per month) or ARR (annual recurring revenue — the same thing annualized). The skill returns an Excel deliverable: quarterly **new-logo vs. upsell ACV** (annual contract value), logo counts, major new/upsell deals at or above 10% of ending ARR, year-over-year growth, and annual summaries. Every number is a live formula traceable back to the source data — no hardcoded values, full audit trail.
 
 ## Read this first — what the number means
 
@@ -18,7 +18,7 @@ as an **Excel file or a CSV**, holding either MRR (monthly recurring revenue —
 
 **For:**
 - Estimating quarterly/annual bookings (new business vs. expansion) from customer-level recurring revenue
-- Spotting "mega deals" — the largest new logo or upsell in each period
+- Spotting material deals — monthly new-logo or upsell events >= 10% of ending ARR for the reporting period, using the same driver schema as the retention-analysis skill
 
 **Not for:**
 - Usage-based / consumption revenue models
@@ -58,6 +58,10 @@ Point the agent at a folder containing a real revenue workbook and ask something
 > "Turn this into a quarterly bookings analysis" — or — "new business vs. expansion ACV by quarter"
 
 The agent triggers the skill, auto-detects the file's shape, builds the deliverable, and self-verifies before returning it.
+
+### Shared normalization boundary
+
+Retention and bookings both need source survey and messy-workbook normalization. They should converge on the same canonical source-normalization interface, but they should not default to one combined workbook. Each skill keeps its own standalone workbook and validation receipt. A separate controller may package both outputs together with a manifest.
 
 ## What's in the repo
 

@@ -1,7 +1,7 @@
 """
 compute.py — retention-analysis skill, Phases 5–7.
 
-Takes a long-format CSV with columns (customer_id, month, mrr) and produces a
+Takes a customer_revenue_long_v1 CSV and produces a
 JSON-serializable dict containing:
 
   - config         : run configuration + dataset shape
@@ -30,6 +30,8 @@ import sys
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
+
+from customer_revenue_long import CustomerRevenueSchemaError, validate_csv
 
 
 # Path to the bundled synthetic test fixture. Resolved relative to this file so
@@ -112,42 +114,14 @@ class LongRow:
 
 
 def load_long_csv(path: str) -> list[LongRow]:
-    rows: list[LongRow] = []
-    with open(path, newline="") as fh:
-        reader = csv.DictReader(fh)
-        # Try to be flexible about header names
-        cust_keys = {"customer_id", "customer", "id", "customer id"}
-        month_keys = {"month", "date", "period"}
-        mrr_keys = {"mrr", "revenue", "value", "amount", "arr"}
-        # Normalize fieldnames
-        fmap: dict[str, str] = {}
-        for fn in reader.fieldnames or []:
-            lower = fn.strip().lower()
-            if lower in cust_keys:
-                fmap["customer_id"] = fn
-            elif lower in month_keys:
-                fmap["month"] = fn
-            elif lower in mrr_keys:
-                fmap["mrr"] = fn
-        # Fallback to positional if missing
-        for required in ("customer_id", "month", "mrr"):
-            if required not in fmap:
-                # Use the original first / second / third columns
-                if reader.fieldnames and len(reader.fieldnames) >= 3:
-                    pos = {"customer_id": 0, "month": 1, "mrr": 2}[required]
-                    fmap[required] = reader.fieldnames[pos]
-                else:
-                    raise ValueError(f"Required column {required!r} not found in CSV")
-        for row in reader:
-            cid = str(row[fmap["customer_id"]]).strip()
-            mo = _parse_month(row[fmap["month"]])
-            raw = row[fmap["mrr"]]
-            if raw is None or str(raw).strip() == "":
-                mrr = 0.0
-            else:
-                mrr = float(raw)
-            rows.append(LongRow(customer_id=cid, month=mo, mrr=mrr))
-    return rows
+    data = validate_csv(path)
+    return [LongRow(customer_id=r.customer_id, month=r.period, mrr=r.amount) for r in data.rows]
+
+
+def load_customer_revenue_csv(path: str) -> tuple[list[LongRow], float, list[str]]:
+    data = validate_csv(path)
+    rows = [LongRow(customer_id=r.customer_id, month=r.period, mrr=r.amount) for r in data.rows]
+    return rows, data.arr_factor, data.warnings
 
 
 def build_matrix(rows: list[LongRow]) -> tuple[list[str], list[str], dict[tuple[str, str], float], list[str]]:
@@ -658,8 +632,9 @@ def run_verification(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Retention compute (Phases 5-7).")
-    parser.add_argument("csv_path", help="Path to long-format CSV (customer_id, month, mrr)")
-    parser.add_argument("--arr-factor", type=float, default=1.0, help="Multiply MRR by this to get ARR (use 12 for MRR input)")
+    parser.add_argument("csv_path", help="Path to customer_revenue_long_v1 CSV")
+    parser.add_argument("--arr-factor", type=float, default=None,
+                        help="Optional override. By default ARR/MRR annualization is derived from the CSV unit.")
     parser.add_argument("--lookback", type=int, default=12,
                         help="Comparison lookback in months for the rollforward/retention that matches "
                              "the deliverable corkscrew: 12 = year-over-year (default), 1 = month-over-month. "
@@ -669,8 +644,21 @@ def main(argv: list[str] | None = None) -> int:
 
     import time
     _t0 = time.perf_counter()
-    rows = load_long_csv(args.csv_path)
-    result = compute(rows, arr_factor=args.arr_factor, lookback=args.lookback)
+    try:
+        rows, derived_arr_factor, warnings = load_customer_revenue_csv(args.csv_path)
+    except CustomerRevenueSchemaError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    arr_factor = derived_arr_factor if args.arr_factor is None else args.arr_factor
+    if args.arr_factor is not None and args.arr_factor != derived_arr_factor:
+        print(
+            f"WARNING: --arr-factor {args.arr_factor} overrides CSV unit-derived "
+            f"arr_factor {derived_arr_factor}.",
+            file=sys.stderr,
+        )
+    result = compute(rows, arr_factor=arr_factor, lookback=args.lookback)
 
     text = json.dumps(result, indent=2, default=str)
     if args.output:

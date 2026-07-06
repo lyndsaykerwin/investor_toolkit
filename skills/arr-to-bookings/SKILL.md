@@ -1,6 +1,6 @@
 ---
 name: ARR-to-bookings
-description: Turn ANY customer-revenue file (ARR/retention corkscrew, customer×month grid, transaction log, or tidy CSV) into a quarterly ACV bookings analysis in Excel — new-logo vs upsell ACV, logo counts, largest deal per period, YoY growth, and annual summaries. Use when a user has customer-level MRR/ARR/revenue and wants bookings, new-business vs expansion, ACV by quarter or year, growth rates, or to spot "mega deals."
+description: Turn ANY customer-revenue file (ARR/retention corkscrew, customer×month grid, transaction log, or tidy CSV) into a quarterly ACV bookings analysis in Excel — new-logo vs upsell ACV, logo counts, major new/upsell deals >= 10% of ending ARR, YoY growth, and annual summaries. Use when a user has customer-level MRR/ARR/revenue and wants bookings, new-business vs expansion, ACV by quarter or year, growth rates, or to spot material deals.
 ---
 
 > **Use as a bookings *estimate* when customer-level MRR/ARR is the only data available — not for
@@ -10,6 +10,9 @@ description: Turn ANY customer-revenue file (ARR/retention corkscrew, customer×
 Goal: produce a clean, consistent workbook. The source file on disk is never touched; the
 **output** is structured as:
 - **Bookings analysis** tab(s) first (Quarterly or Annual), all driven by simple formulas.
+- a **Major Deals** tab using the same driver schema as `retention-analysis`
+  (`Period`, `Customer`, `Driver`, `Customer ARR Change`, `% of Ending ARR`,
+  `Ending Total ARR`) for monthly new-logo or upsell events >= 10% of ending ARR for the reporting period.
 - a **Normalized** helper tab *only when a reshape is needed* (long→wide via `SUMIFS`,
   multi-row→one-row via `SUMIF`, or messy text → cleaned values); a clean wide source needs no
   helper and links straight to Raw Data.

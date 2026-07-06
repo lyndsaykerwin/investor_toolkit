@@ -68,12 +68,17 @@ Row 27    SECTION BANNER "PER-CUSTOMER METRICS"
 Row 28    Avg ARR per Active Customer    [= Ending ARR / # Active current]
 Row 29    Avg ARR per New Customer       [= New ARR / # New]
 
+Major Drivers
+Row 31    SECTION BANNER "MAJOR DRIVERS (>= 5% OF BEGINNING ARR)"
+Row 32    Period | Customer | Driver | ARR Change | % of Base | Prior ARR | Current ARR
+Row 33+   Customer movements >= 5% of Beginning ARR
+
 Decomposed reconciliation (ONLY when multiple in-scope revenue types)
-Row 31    SECTION BANNER "RECONCILIATION CHECKS"
-Row 32    Recurring ARR              [= helper row 6 × $ARR_factor]
-Row 33    Re-occurring ARR           [= helper row 7 × $ARR_factor]
-Row 35    Sum customer ARR           [= row 32 + row 33]
-Row 36    Variance vs Ending ARR     [= row 35 − row 13]   must = 0
+Row 48    SECTION BANNER "RECONCILIATION CHECKS"
+Row 49    Recurring ARR              [= helper row 6 × $ARR_factor]
+Row 50    Re-occurring ARR           [= helper row 7 × $ARR_factor]
+Row 52    Sum customer ARR           [= row 49 + row 50]
+Row 53    Variance vs Ending ARR     [= row 52 − row 13]   must = 0
 ```
 
 Optional LTM corkscrew block (rows 38–48) with the same shape, comparison T-12,

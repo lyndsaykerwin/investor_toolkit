@@ -6,9 +6,11 @@ Pipeline:
   1. normalize.py turns the source into a canonical grid (customers x continuous period
      axis, clean numbers) + a traceability map. All messy-input handling lives there.
   2. This script writes a CLEAN OUTPUT workbook (source file on disk untouched), ordered:
-       - "Quarterly/Annual Bookings": new-logo & upsell ACV, logo counts, largest deal per
-                               period (+ customer), YoY %, annual block, partial-year stubs,
+       - "Quarterly/Annual Bookings": new-logo & upsell ACV, logo counts, major deal counts,
+                               YoY %, annual block, partial-year stubs,
                                and a reconciliation.
+       - "Major Deals"       : retention-style driver rows for new/upsell deals >= 10% of
+                               ending ARR for the reporting period.
        - "Normalized" (helper): ONLY when a reshape is needed — simple formulas back to Raw
                                Data (SUMIF / SUMIFS / =MAX(Raw,0)), else cleaned values for
                                non-numeric text. A clean wide source skips it entirely.
@@ -33,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import normalize as NZ
 
 EPS = 0.01
+MAJOR_DEAL_PCT = 0.10
 MAX_CELLS = 4_000_000  # volume guard on the Detail sheet
 
 # styles
@@ -430,7 +433,15 @@ def build(args):
             cc = s.cell(rr, stub_cols[1]); cc.value = f'=IF({pri}<=0,"",{cur}/{pri}-1)'
             cc.number_format = PCT; cc.font = Font(italic=True, bold=True, color="7F6000")
 
-    def block(title, det_blk, stub_key, dollar_label, count_label, deal_label):
+    def major_count_formula(monthly_blk, ks, ending_idx):
+        terms = []
+        base = period_total(ending_idx)
+        for k in ks:
+            rng = f"'Bookings Detail'!{CL(monthly_blk + k - 1)}{DDF}:{CL(monthly_blk + k - 1)}{DDL}"
+            terms.append(f"SUMPRODUCT(--({rng}>={MAJOR_DEAL_PCT}*({base})))")
+        return "=" + "+".join(terms) if terms else "=0"
+
+    def block(title, det_blk, monthly_blk, stub_key, dollar_label, count_label, major_label):
         nonlocal r
         banner(r, title); r += 1
         rowS = r; s.cell(r, 1, dollar_label).font = BOLD
@@ -446,28 +457,23 @@ def build(args):
             cc = s.cell(r, QC0 + qi); cc.value = f'=COUNTIF({RNG(det_blk, qi)},">0")'; cc.number_format = NUM
         for y in fy_years: s.cell(r, fy_cols[y], fy_formula(r, y)).number_format = NUM
         for i in range(len(stubs)): s.cell(r, stub_cols[i], f'=COUNTIF({stub_rng(i, stub_key)},">0")').number_format = NUM
-        r += 1; rMax = r; s.cell(r, 1, f"   {deal_label} ($)").font = ITAL
+        r += 1; rMajor = r; s.cell(r, 1, f"   {major_label} (# >= {MAJOR_DEAL_PCT:.0%} of ending ARR)").font = ITAL
         for qi in range(NQ):
-            cc = s.cell(r, QC0 + qi); cc.value = f"=MAX({RNG(det_blk, qi)})"; cc.number_format = USD; cc.font = ITAL
+            cc = s.cell(r, QC0 + qi)
+            cc.value = major_count_formula(monthly_blk, qmonths(periods[qi]["prev_idx"], periods[qi]["idx"]), periods[qi]["idx"])
+            cc.number_format = NUM; cc.font = ITAL
         for y in fy_years:
             qs = yq[y]; a = CL(QC0 + qs[0]); b = CL(QC0 + qs[-1])
-            s.cell(r, fy_cols[y], f"=MAX({a}{r}:{b}{r})").number_format = USD; s.cell(r, fy_cols[y]).font = ITAL
-        for i in range(len(stubs)): s.cell(r, stub_cols[i], f"=MAX({stub_rng(i, stub_key)})").number_format = USD; s.cell(r, stub_cols[i]).font = ITAL
-        r += 1; rWho = r; s.cell(r, 1, f"   {deal_label} (customer)").font = ITAL
-        for qi in range(NQ):
-            mx = f"{CL(QC0 + qi)}{rMax}"
-            s.cell(r, QC0 + qi, f'=IF({mx}=0,"—",INDEX({NAMES},MATCH({mx},{RNG(det_blk, qi)},0)))').font = Font(italic=True, size=8)
-        for y in fy_years:
-            qs = yq[y]; a = CL(QC0 + qs[0]); b = CL(QC0 + qs[-1]); mx = f"{CL(fy_cols[y])}{rMax}"
-            s.cell(r, fy_cols[y], f'=IF({mx}=0,"—",INDEX({a}{rWho}:{b}{rWho},MATCH({mx},{a}{rMax}:{b}{rMax},0)))').font = Font(italic=True, size=8)
+            s.cell(r, fy_cols[y], f"=SUM({a}{r}:{b}{r})").number_format = NUM; s.cell(r, fy_cols[y]).font = ITAL
         for i in range(len(stubs)):
-            mx = f"{CL(stub_cols[i])}{rMax}"
-            s.cell(r, stub_cols[i], f'=IF({mx}=0,"—",INDEX({NAMES},MATCH({mx},{stub_rng(i, stub_key)},0)))').font = Font(italic=True, size=8)
+            cc = s.cell(r, stub_cols[i])
+            cc.value = major_count_formula(monthly_blk, qmonths(stubs[i]["prev_i"], stubs[i]["cur_i"]), stubs[i]["cur_i"])
+            cc.number_format = NUM; cc.font = ITAL
         r += 2
-        return dict(S=rowS, N=rN, Max=rMax)
+        return dict(S=rowS, N=rN, Major=rMajor)
 
-    R["new"] = block("NEW BUSINESS (new logos)", new0, "new", "New-logo ACV ($)", "New logos (#)", "Largest new deal")
-    R["up"] = block("EXPANSION (upsell to existing customers)", up0, "up", "Upsell ACV ($)", "Accounts upsold (# / annual = events)", "Largest upsell")
+    R["new"] = block("NEW BUSINESS (new logos)", new0, mNew0, "new", "New-logo ACV ($)", "New logos (#)", "Major new deals")
+    R["up"] = block("EXPANSION (upsell to existing customers)", up0, mUp0, "up", "Upsell ACV ($)", "Accounts upsold (# / annual = events)", "Major upsells")
 
     banner(r, "TOTAL BOOKINGS"); r += 1
     rTotS = r; s.cell(r, 1, "Total ACV bookings ($)").font = BOLD
@@ -505,17 +511,72 @@ def build(args):
         cc = CL(QC0 + qi); x = s.cell(r, QC0 + qi); x.value = f"={cc}{rEC}-{cc}{rER}"
         x.number_format = USD; x.font = BOLD; x.fill = GREENOK
 
+    # ---------------- MAJOR DEALS ----------------
+    md = wb.create_sheet("Major Deals")
+    md["A1"] = f"Major Deals (>= {MAJOR_DEAL_PCT:.0%} of ending ARR)"
+    md["A1"].font = Font(bold=True, size=14)
+    md["A2"] = ("Customer ARR Change is the new-logo or upsell ARR for that customer. "
+                "% of Ending ARR = Customer ARR Change / Ending Total ARR for the reporting period.")
+    md["A2"].font = ITAL
+    major_headers = ["Period", "Customer", "Driver", "Customer ARR Change", "% of Ending ARR", "Ending Total ARR"]
+    for ci, header in enumerate(major_headers, start=1):
+        cell = md.cell(3, ci, header); cell.font = WB; cell.fill = NAVY; cell.alignment = Alignment(horizontal="left")
+
+    def rounded_arr(ri, k):
+        return round(matrix[ri][k] * arrf, 2)
+
+    detail_blocks = {"New": mNew0, "Upsell": mUp0}
+    major_rows = []
+    for qi, p in enumerate(periods):
+        period_base = sum(rounded_arr(cust_i, p["idx"]) for cust_i in range(ncust))
+        threshold = MAJOR_DEAL_PCT * period_base
+        if period_base <= EPS:
+            continue
+        for ri, customer in enumerate(customers):
+            dr = DDF + ri
+            for k in qmonths(p["prev_idx"], p["idx"]):
+                prev = rounded_arr(ri, k - 1); cur = rounded_arr(ri, k)
+                for driver, blk in detail_blocks.items():
+                    change = 0.0
+                    if driver == "New" and prev <= EPS and cur > EPS:
+                        change += cur - prev
+                    elif driver == "Upsell" and ((prev > EPS) == (cur > EPS)) and cur - prev > EPS:
+                        change += cur - prev
+                    if change + EPS >= threshold:
+                        major_rows.append(dict(period=axis[k].strftime("%Y-%m"), customer=customer, driver=driver,
+                                               detail_row=dr, detail_col=blk + k - 1,
+                                               base_ref=f"SUM('Bookings Detail'!{CL(SNAP0 + p['idx'])}{DDF}:{CL(SNAP0 + p['idx'])}{DDL})",
+                                               sort=(-change, axis[k].isoformat(), str(customer), driver)))
+    major_rows.sort(key=lambda row: row["sort"])
+    for out_row, row in enumerate(major_rows, start=4):
+        md.cell(out_row, 1, row["period"])
+        md.cell(out_row, 2, row["customer"])
+        md.cell(out_row, 3, row["driver"])
+        change_cell = md.cell(out_row, 4, f"='Bookings Detail'!{CL(row['detail_col'])}{row['detail_row']}")
+        change_cell.number_format = USD; change_cell.font = GREEN
+        pct_cell = md.cell(out_row, 5, f"=IFERROR(ABS(D{out_row})/{row['base_ref']},0)")
+        pct_cell.number_format = PCT
+        base_cell = md.cell(out_row, 6, f"={row['base_ref']}")
+        base_cell.number_format = USD; base_cell.font = GREEN
+    if not major_rows:
+        md.cell(4, 1, "No new-logo or upsell deals met the threshold.")
+        md.cell(4, 1).font = ITAL
+    md.freeze_panes = "A4"
+    for col, width in {"A": 14, "B": 26, "C": 12, "D": 18, "E": 18, "F": 18}.items():
+        md.column_dimensions[col].width = width
+
     s.freeze_panes = "B6"; s.column_dimensions["A"].width = 40
     for qi in range(NQ): s.column_dimensions[CL(QC0 + qi)].width = 11
     for col in ann_cols: s.column_dimensions[CL(col)].width = 12
 
     # sheet order: analysis → helper (if any) → hidden detail → Raw Data LAST
-    order = [BOOK] + (["Normalized"] if helper else []) + ["Bookings Detail", RAW]
+    order = [BOOK, "Major Deals"] + (["Normalized"] if helper else []) + ["Bookings Detail", RAW]
     wb._sheets.sort(key=lambda ws: order.index(ws.title))
     wb.save(out)
     return dict(out=out, can=can, book_sheet=BOOK, periods=periods, lookback=lookback, fy_years=fy_years,
                 stubs=stubs, rows=dict(newS=R["new"]["S"], upS=R["up"]["S"], totS=rTotS, var=rV,
-                                       newN=R["new"]["N"], upN=R["up"]["N"], newMax=R["new"]["Max"], upMax=R["up"]["Max"]),
+                                       newN=R["new"]["N"], upN=R["up"]["N"],
+                                       newMajor=R["new"]["Major"], upMajor=R["up"]["Major"]),
                 cols=dict(QC0=QC0, NQ=NQ, fy_cols=fy_cols, stub_cols=stub_cols), arrf=arrf)
 
 
@@ -540,12 +601,19 @@ def classify_axis(matrix, prev_i, cur_i, arrf):
     (prev_i+1..cur_i), then aggregated across customers — mirrors the Detail rollup formulas
     (gross, captures within-period sign-and-reverse activity)."""
     nc = len(matrix); qn = [0.0] * nc; qu = [0.0] * nc
+    major_new = major_up = 0
+    base = sum(round(row[cur_i] * arrf, 2) for row in matrix)
+    threshold = MAJOR_DEAL_PCT * base
     for k in range(prev_i + 1, cur_i + 1):
         for i, (n, u) in enumerate(classify_step(matrix, k, arrf)):
             qn[i] += n; qu[i] += u
+            if base > EPS and n + EPS >= threshold:
+                major_new += 1
+            if base > EPS and u + EPS >= threshold:
+                major_up += 1
     return dict(new=sum(qn), up=sum(qu),
                 nn=sum(1 for x in qn if x > EPS), nu=sum(1 for x in qu if x > EPS),
-                mn=max(qn) if qn else 0.0, mu=max(qu) if qu else 0.0)
+                mjn=major_new, mju=major_up)
 
 
 def verify(meta):
@@ -568,14 +636,25 @@ def verify(meta):
     s = rc[book]; R = meta["rows"]; C = meta["cols"]; QC0 = C["QC0"]; NQ = C["NQ"]
     g = lambda r, c: s.cell(r, c).value
     errs = 0
+    check_labels = {
+        "new": "New-logo ACV ($)",
+        "up": "Upsell ACV ($)",
+        "nn": "New logos (#)",
+        "nu": "Accounts upsold (#)",
+        "mjn": "Major new deals (#)",
+        "mju": "Major upsells (#)",
+    }
     for qi in range(NQ):
         for k, row in [("new", R["newS"]), ("up", R["upS"]), ("nn", R["newN"]), ("nu", R["upN"]),
-                       ("mn", R["newMax"]), ("mu", R["upMax"])]:
+                       ("mjn", R["newMajor"]), ("mju", R["upMajor"])]:
             if abs((g(row, QC0 + qi) or 0) - truth[qi][k]) > 0.5:
-                errs += 1; print(f"  MISMATCH q{qi} {k}: got {g(row,QC0+qi)} exp {truth[qi][k]}")
+                period = periods[qi]["label"]
+                cell = f"{CL(QC0 + qi)}{row}"
+                label = check_labels.get(k, k)
+                errs += 1; print(f"  MISMATCH {period} {label} ({cell}): got {g(row,QC0+qi)} exp {truth[qi][k]}")
     maxvar = max(abs(g(R["var"], QC0 + qi) or 0) for qi in range(NQ))
     # only scan the sheets WE create — source sheets may carry their own pre-existing errors
-    ours = [t for t in (book, "Bookings Detail", "Normalized") if t in rc.sheetnames]
+    ours = [t for t in (book, "Major Deals", "Bookings Detail", "Normalized") if t in rc.sheetnames]
     bad = [(t, c.coordinate) for t in ours for row in rc[t].iter_rows()
            for c in row if isinstance(c.value, str) and c.value.startswith("#") and c.value[-1] in "!?"]
     print(f"VERIFY: mismatches={errs}  max reconciliation variance=${maxvar:.4f}  error cells={len(bad)}")
@@ -612,7 +691,8 @@ def main():
     out_url = "file://" + quote(out_abs)
     print(f"Built {out_abs}")
     print(f"  link: {out_url}")
-    print(f"  source: sheet '{can['sheet']}' / {can['trace'].get('orientation')} / {can['frequency']} / {can['scale']}")
+    print(f"  source: sheet '{can['sheet']}' / {can['trace'].get('orientation')} / {can['frequency']} / inferred scale {can['scale']}")
+    print(f"  effective ARR factor: {meta['arrf']}")
     print(f"  customers: {can['n_customers']}  periods(booking): {len(meta['periods'])}  "
           f"axis: {can['axis'][0]}→{can['axis'][-1]}")
     print(f"  full years: {meta['fy_years']}  stubs: {[s['label'] for s in meta['stubs']]}")

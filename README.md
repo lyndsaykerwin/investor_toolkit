@@ -41,6 +41,10 @@ git commit -m "update investor toolkit skills"
 git push origin main
 ```
 
+For Claude Cowork/GitHub installs, `.claude-plugin/plugin.json` intentionally omits a fixed
+`version` so each pushed commit can be detected as a new plugin version. If a release later adds an
+explicit Claude plugin version, bump it on every shipped update.
+
 ## The Sourcing Workflow
 
 **theme-first-pass** — Activates on "do a first pass on [category]." Broadly scans one category and **creates the Market Map (JSONL data) and Market Brief (narrative)** that the rest of the workflow builds on.

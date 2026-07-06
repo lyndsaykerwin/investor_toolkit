@@ -25,7 +25,7 @@ current-state snapshot (one row per customer, no history), or a sheet too large 
 
 ## What it produces (consistent output structure)
 A clean output workbook (the source file on disk is never modified), ordered:
-1. **Bookings analysis** (Quarterly or Annual) — new/upsell ACV, counts, largest deal, YoY,
+1. **Bookings analysis** (Quarterly or Annual) — new/upsell ACV, counts, major deal counts, YoY,
    annual block, reconciliation.
 2. **Normalized** helper — **only when a reshape is needed.** Cells are simple formulas back to
    Raw Data: `SUMIF` (multi-row→one-row), `SUMIFS` (long→wide), `=MAX(Raw Data,0)` (negative
@@ -39,11 +39,15 @@ Every figure traces to Raw Data through auditable formulas; the reconciliation t
 bookings to the customer snapshots (which are themselves simple links to Raw Data).
 
 - **Quarterly Bookings** (visible) — by quarter, then an annual block to the right:
-  - NEW BUSINESS: New-logo ACV ($), YoY %, New logos (#), Largest new deal ($) + customer
-  - EXPANSION: Upsell ACV ($), YoY %, Accounts upsold (#), Largest upsell ($) + customer
+  - NEW BUSINESS: New-logo ACV ($), YoY %, New logos (#), Major new deals (# >= 10% of ending ARR)
+  - EXPANSION: Upsell ACV ($), YoY %, Accounts upsold (#), Major upsells (# >= 10% of ending ARR)
   - TOTAL BOOKINGS: Total ACV ($), YoY %, accounts booked (#)
   - RECONCILIATION: Beginning + New + Upsell + Downsell + Churn = Ending ARR; External check = 0
   - An **ARR factor** input cell (B2, blue = hardcoded) the whole model references.
+- **Major Deals** (visible) — retention-style driver rows for monthly new-logo or upsell events at or
+  above 10% of ending ARR for the reporting period: Period (`YYYY-MM`), Customer, Driver,
+  Customer ARR Change, % of Ending ARR, Ending Total ARR. This intentionally shares the same
+  driver schema as `retention-analysis` so the two skills can be packaged together later.
 - **Bookings Detail** (visible) — one row per customer; ARR snapshots at each
   period-end (`=ROUND(<ref> × ARR factor, 2)`), then the **per-step** classification columns
   (`mNew/mUp/mDn/mCh` = each month vs the immediately prior month), and finally the quarter
