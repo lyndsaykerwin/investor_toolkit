@@ -36,7 +36,8 @@ After changing a skill, test locally, then commit and push:
 
 ```bash
 scripts/link-skills.sh && scripts/check-links.sh
-git add skills .claude-plugin .codex-plugin .agents scripts README.md
+scripts/sync-claude-plugin.sh
+git add skills plugins/investor-toolkit .claude-plugin .codex-plugin .agents scripts README.md
 git commit -m "update investor toolkit skills"
 git push origin main
 ```
