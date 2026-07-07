@@ -8,20 +8,7 @@
     {
       "name": "investor-toolkit",
       "source": "./plugins/investor-toolkit",
-      "displayName": "Investor Toolkit",
-      "description": "Investment/acquisition sourcing skills: market mapping, target identification, using-investor-toolkit routing, retention and bookings analytics, pipeline analysis, P&L standardization, and finance-grade workbook formatting.",
-      "skills": "./skills/",
-      "category": "Finance",
-      "tags": [
-        "investor",
-        "private-equity",
-        "market-map",
-        "retention",
-        "bookings",
-        "pipeline",
-        "pnl",
-        "excel"
-      ]
+      "description": "Investment/acquisition sourcing skills: market mapping, target identification, retention and bookings analytics, pipeline analysis, P&L standardization, and finance-grade workbook formatting."
     }
   ]
 }
